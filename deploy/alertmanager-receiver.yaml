@@ -1,0 +1,13 @@
+# Add to your Alertmanager config (kube-prometheus-stack: alertmanager.config).
+# Pages go to your pager as usual AND to the triage service, so the triage lands in Slack
+# while the engineer is opening their laptop.
+route:
+  routes:
+    - matchers: [severity="page"]
+      receiver: pager-and-triage
+receivers:
+  - name: pager-and-triage
+    # pagerduty_configs: [...]
+    webhook_configs:
+      - url: http://alert-triage.monitoring.svc:8080/alertmanager
+        send_resolved: false

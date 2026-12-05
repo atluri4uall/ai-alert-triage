@@ -1,0 +1,101 @@
+# Runs in the monitoring namespace next to Prometheus, Loki and Alertmanager.
+# Create the secret first:
+#   kubectl -n monitoring create secret generic alert-triage \
+#     --from-literal=ANTHROPIC_API_KEY=... --from-literal=SLACK_WEBHOOK_URL=...
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: alert-triage
+  namespace: monitoring
+  labels: { app: alert-triage }
+spec:
+  replicas: 1   # triage state is in memory; one replica keeps dedup simple
+  selector:
+    matchLabels: { app: alert-triage }
+  template:
+    metadata:
+      labels: { app: alert-triage }
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: triage
+          image: ghcr.io/atluri4uall/ai-alert-triage:latest
+          ports:
+            - { name: http, containerPort: 8080 }
+          envFrom:
+            - secretRef: { name: alert-triage }
+          env:
+            - { name: PROMETHEUS_URL, value: "http://kube-prometheus-stack-prometheus.monitoring.svc:9090" }
+            - { name: LOKI_URL, value: "http://loki-gateway.monitoring.svc" }
+            - { name: TRIAGE_SEVERITIES, value: "page,critical" }
+            - { name: AUDIT_LOG_PATH, value: "/var/log/triage/audit.jsonl" }
+          readinessProbe:
+            httpGet: { path: /healthz, port: http }
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 30
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { memory: 256Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - { name: audit, mountPath: /var/log/triage }
+      volumes:
+        - name: audit
+          persistentVolumeClaim: { claimName: alert-triage-audit }
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: alert-triage-audit
+  namespace: monitoring
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests: { storage: 1Gi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: alert-triage
+  namespace: monitoring
+  labels: { app: alert-triage }
+spec:
+  selector: { app: alert-triage }
+  ports:
+    - { name: http, port: 8080, targetPort: http }
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: alert-triage
+  namespace: monitoring
+spec:
+  selector:
+    matchLabels: { app: alert-triage }
+  endpoints:
+    - { port: http, path: /metrics/, interval: 30s }
+---
+# Only Alertmanager may call the webhook; nothing else in the cluster can reach the service
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: alert-triage
+  namespace: monitoring
+spec:
+  podSelector:
+    matchLabels: { app: alert-triage }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: { app.kubernetes.io/name: alertmanager }
+        - podSelector:
+            matchLabels: { app.kubernetes.io/name: prometheus }
+      ports:
+        - { port: 8080 }

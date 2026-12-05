@@ -1,0 +1,25 @@
+[project]
+name = "ai-alert-triage"
+version = "0.1.0"
+description = "Alertmanager webhook that gathers Prometheus and Loki context and asks Claude for a likely root cause, with human approval before any action"
+requires-python = ">=3.11"
+dependencies = [
+  "anthropic>=2.17",
+  "fastapi>=0.115",
+  "httpx>=0.27",
+  "pydantic>=2.7",
+  "prometheus-client>=0.21",
+  "uvicorn>=0.30",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 110
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]

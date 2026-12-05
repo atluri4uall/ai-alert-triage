@@ -1,0 +1,27 @@
+{
+  "version": "4",
+  "status": "firing",
+  "receiver": "pager",
+  "groupKey": "{}:{alertname=\"ErrorBudgetBurnFast\"}",
+  "commonLabels": {"alertname": "ErrorBudgetBurnFast", "severity": "page"},
+  "externalURL": "http://alertmanager.monitoring.svc:9093",
+  "alerts": [
+    {
+      "status": "firing",
+      "labels": {
+        "alertname": "ErrorBudgetBurnFast",
+        "severity": "page",
+        "service": "checkout",
+        "namespace": "shop"
+      },
+      "annotations": {
+        "summary": "checkout is burning its error budget 14x too fast",
+        "runbook_url": "https://example.com/runbooks/error-budget-burn.md"
+      },
+      "startsAt": "2026-12-05T18:02:00Z",
+      "endsAt": "0001-01-01T00:00:00Z",
+      "generatorURL": "http://prometheus:9090/graph?g0.expr=service%3Asli_error_ratio%3Arate1h%7Bservice%3D%22checkout%22%7D+%3E+0.0144&g0.tab=1",
+      "fingerprint": "a1b2c3d4e5f60718"
+    }
+  ]
+}
